@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>평가 비교 뷰어</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+:root{
+  --blue:#185FA5;--blue-light:#deeeff;--blue-mid:#c5e0f5;--blue-bg:#f5faff;--blue-border:#B5D4F4;
+  --red:#993C1D;--red-light:#ffe8de;--red-mid:#ffd4c0;--red-bg:#fff8f5;--red-border:#F5C4B3;
+  --bar:#1a1a2e;--green:#27AE60;--purple:#8E44AD;
+}
+body{font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif;font-size:13px;background:#f5f5f5;color:#222;}
+.topbar{background:var(--bar);color:#fff;padding:10px 20px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;position:sticky;top:0;z-index:100;}
+.topbar-title{font-weight:700;font-size:14px;white-space:nowrap;}
+.topbar select{background:#2a2a4e;color:#fff;border:1px solid #444;padding:5px 10px;border-radius:6px;font-size:13px;max-width:320px;}
+.topbar button{padding:5px 14px;border-radius:6px;border:none;cursor:pointer;font-size:13px;font-weight:600;transition:opacity .15s;}
+.topbar button:hover{opacity:.85;}
+.btn-mode{background:#378ADD;color:#fff;}
+.btn-save{background:var(--green);color:#fff;}
+.btn-pdf{background:var(--purple);color:#fff;margin-left:auto;}
+.content{padding:16px;max-width:1000px;margin:0 auto;}
+.section{background:#fff;border-radius:8px;border:1px solid #e0e0e0;padding:14px;margin-bottom:12px;}
+.section-title{font-size:13px;font-weight:700;color:#333;margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid #eee;}
+table{width:100%;border-collapse:collapse;font-size:13px;}
+th{background:#f0f0f0;padding:5px 8px;border:1px solid #ddd;text-align:center;font-weight:600;}
+td{padding:5px 8px;border:1px solid #ddd;text-align:center;}
+td.part{text-align:left;background:#fafafa;font-size:13px;white-space:nowrap;width:210px;}
+.th-d{background:var(--blue-light);color:var(--blue);}
+.th-e{background:var(--red-light);color:var(--red);}
+.th-group-d{background:var(--blue-mid);color:var(--blue);font-weight:700;}
+.th-group-e{background:var(--red-mid);color:var(--red);font-weight:700;}
+.td-d{background:var(--blue-bg);}.td-e{background:var(--red-bg);}
+.sum-cell{font-weight:700;color:#333;background:#f9f9f9;}
+.compare-summary td{font-weight:700;}
+input[type=checkbox]{width:15px;height:15px;cursor:pointer;accent-color:var(--blue);}
+input[type=text],textarea{width:100%;padding:5px 8px;border:1px solid #ddd;border-radius:4px;font-size:13px;font-family:inherit;}
+textarea{height:60px;resize:vertical;}
+.compare-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.only-grid{display:grid;grid-template-columns:1fr 3fr;gap:12px;}
+.col-d{background:var(--blue-bg);border:1px solid var(--blue-border);border-radius:8px;padding:10px;}
+.col-e{background:var(--red-bg);border:1px solid var(--red-border);border-radius:8px;padding:10px;}
+.col-label{font-size:13px;font-weight:700;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid #ddd;}
+.col-label-d{color:var(--blue);}.col-label-e{color:var(--red);}
+.dot-exchange{display:inline-block;width:12px;height:12px;border-radius:50%;background:#E24B4A;}
+.dot-repair{display:inline-block;width:12px;height:12px;border-radius:50%;background:#5BB8F5;}
+.dot-n{display:inline-block;width:12px;height:12px;border-radius:50%;background:#e0e0e0;}
+.dot-check{display:inline-block;width:20px;height:20px;border-radius:5px;background:#2ECC71;text-align:center;line-height:20px;font-size:14px;color:#fff;font-weight:700;}
+.tag{display:inline-block;font-size:10px;padding:2px 7px;border-radius:3px;margin-bottom:4px;}
+.tag-good{background:#d4edda;color:#155724;}.tag-bad{background:#f8d7da;color:#721c24;}
+.toast{position:fixed;bottom:20px;right:20px;background:var(--green);color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;display:none;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,.2);}
+.loading{text-align:center;padding:40px;color:#888;font-size:14px;}
+.error-msg{text-align:center;padding:30px;color:#c0392b;font-size:13px;background:#fff5f5;border-radius:8px;border:1px solid #f5c6cb;margin:16px;}
+</style>
+</head>
+<body>
+
+<div class="topbar" id="topbar">
+  <span class="topbar-title">평가 비교 뷰어</span>
+  <select id="caseSelect" onchange="loadCase()"><option value="">케이스 선택</option></select>
+  <button class="btn-mode" onclick="toggleMode()" id="modeBtn">입력 모드</button>
+  <button class="btn-save" onclick="saveAll()" id="saveBtn" style="display:none;">저장</button>
+  <button class="btn-pdf" onclick="exportPDF()" id="pdfBtn" style="display:none;">PDF 파일로 저장</button>
+</div>
+
+<div id="appRoot">
+  <div class="content"><div class="loading">케이스 목록 불러오는 중…</div></div>
+</div>
+
+<div class="toast" id="toast">저장되었습니다</div>
+
+<script>
+/* ================================================================
+   CONFIG - Power Automate Flow URL 3개를 입력하세요
+   (Power Automate > 새 흐름 > 인스턴트 클라우드 흐름
+    트리거: "HTTP 요청을 받은 경우"로 Flow 3개 생성)
+
+   GET_CASES  : Dashboard 시트 5행부터 읽어서 케이스 목록 반환
+                응답: [ { "id":"..","date":"..","name":"..","plate":"..","owner":".." }, ... ]
+   GET_EVAL   : 요청 body { "caseId":"..." } 받아서 평가내역_raw 시트 조회
+                응답: { "헤이딜러": { 필드:값, ... }, "엔카": { 필드:값, ... } }
+   SAVE_EVAL  : 요청 body { "caseId":"...","evaluator":"...","data":{...} } 받아서 시트에 저장
+                응답: { "result": "ok" }
+================================================================ */
+const FLOW = {
+  GET_CASES: 'https://default4dd75571e47043528c3b5fa64a0540.76.environment.api.powerplatform.com:443/powerautomate/automations/direct/workflows/99d3bb7a130d45ea94e88ccf3addd343/triggers/manual/paths/invoke?api-version=1',
+  GET_EVAL:  'https://default4dd75571e47043528c3b5fa64a0540.76.environment.api.powerplatform.com:443/powerautomate/automations/direct/workflows/2c17d600e54946e8b6b457c88a9bb862/triggers/manual/paths/invoke?api-version=1',
+  SAVE_EVAL: 'https://default4dd75571e47043528c3b5fa64a0540.76.environment.api.powerplatform.com:443/powerautomate/automations/direct/workflows/5b8971c57b234c49bf743cc2120c77ad/triggers/manual/paths/invoke?api-version=1',
+};
+
+async function callFlow(url, body) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {})
+  });
+  if (!res.ok) throw new Error('Flow 호출 실패: ' + res.status);
+  const text = await res.text();
+  return text ? JSON.parse(text) : {};
+}
+
+/* ================================================================
+   앱 상태
+================================================================ */
+const OUTER_PARTS = ['라디에이터서포트','프론트휀더(좌)','프론트휀더(우)','본네트','앞문(좌)','앞문(우)','뒷문(좌)','뒷문(우)','트렁크리드'];
+const FRAME_L = ['쿼터패널(좌)','쿼터패널(우)','루프패널','사이드실패널(좌)','사이드실패널(우)','프론트패널','크로스멤버','인사이드패널(좌)','인사이드패널(우)','트렁크플로어','리어패널'];
+const FRAME_R = ['앞 사이드멤버(좌)','앞 사이드멤버(우)','뒷 사이드멤버(좌)','뒷 사이드멤버(우)','앞 휠하우스(좌)','앞 휠하우스(우)','뒷 휠하우스(좌)','뒷 휠하우스(우)','필러패널(A)','필러패널(B)','필러패널(C)','패키지트레이','대쉬패널','플로어패널'];
+const DEALER_ONLY = ['옵션이상'];
+const ENCAR_ONLY  = ['시트불량','실내천장불량','공조기수리여부','냉각수누수','기타수리필요'];
+
+let mode = 'compare';
+let currentCase = null;
+let evalData = {};
+let caseInfo = {};
+
+/* ================================================================
+   초기 로드
+================================================================ */
+window.addEventListener('load', async () => {
+  try {
+    const cases = await callFlow(FLOW.GET_CASES, {});
+    const list = Array.isArray(cases) ? cases : (cases.value || []);
+    const sel = document.getElementById('caseSelect');
+    list.forEach(c => {
+      const opt = document.createElement('option');
+      opt.value = c.id;
+      opt.text = c.id + ' · ' + c.plate + ' · ' + c.owner;
+      sel.appendChild(opt);
+      caseInfo[c.id] = c;
+    });
+    document.getElementById('appRoot').innerHTML =
+      '<div class="content" id="mainContent"><div class="loading">케이스를 선택해주세요</div></div>';
+  } catch(e) {
+    document.getElementById('appRoot').innerHTML =
+      `<div class="error-msg">케이스 목록 로드 실패: ${e.message}</div>`;
+  }
+});
+
+/* ================================================================
+   케이스 로드 / 모드 전환
+================================================================ */
+async function loadCase() {
+  const id = document.getElementById('caseSelect').value;
+  if (!id) return;
+  currentCase = id;
+  document.getElementById('appRoot').innerHTML =
+    '<div class="content" id="mainContent"><div class="loading">불러오는 중…</div></div>';
+  try {
+    evalData = await callFlow(FLOW.GET_EVAL, { caseId: id }) || {};
+    render();
+  } catch(e) {
+    document.getElementById('appRoot').innerHTML =
+      `<div class="error-msg">데이터 로드 실패: ${e.message}</div>`;
+  }
+}
+
+function toggleMode() {
+  if (mode === 'input') {
+    evalData['헤이딜러'] = Object.assign(evalData['헤이딜러'] || {}, collectForm('d'));
+    evalData['엔카']     = Object.assign(evalData['엔카']     || {}, collectForm('e'));
+  }
+  mode = mode === 'input' ? 'compare' : 'input';
+  document.getElementById('modeBtn').textContent  = mode === 'input' ? '비교 보기' : '입력 모드';
+  document.getElementById('saveBtn').style.display = mode === 'input'   ? 'inline-block' : 'none';
+  document.getElementById('pdfBtn').style.display  = mode === 'compare' ? 'inline-block' : 'none';
+  render();
+}
+
+function render() {
+  if (!currentCase) return;
+  mode === 'input' ? renderInput() : renderCompare();
+}
+
+/* ================================================================
+   유틸
+================================================================ */
+function keyOf(p, part, t) { return p + '_' + part.replace(/[()]/g,'').replace(/\s/g,'') + '_' + t; }
+function formatComma(el) { const r = el.value.replace(/,/g,''); if (!isNaN(r) && r !== '') el.value = Number(r).toLocaleString(); }
+function toComma(v) { if (!v) return ''; const r = String(v).replace(/,/g,''); return (!isNaN(r) && r !== '') ? Number(r).toLocaleString() : v; }
+function boolVal(v) { return v === true || v === 'TRUE'; }
+function chk(id, v) { return `<input type="checkbox" id="${id}" ${boolVal(v) ? 'checked' : ''}>`; }
+
+const accHead = `<thead>
+  <tr><th class="part" rowspan="2">부위</th><th class="th-group-d" colspan="2">헤이딜러</th><th class="th-group-e" colspan="2">엔카닷컴</th></tr>
+  <tr><th class="th-d">교환</th><th class="th-d">판금</th><th class="th-e">교환</th><th class="th-e">판금</th></tr>
+</thead>`;
+
+function updateSummary() {
+  const c = (pfx, parts, f, t) => parts.filter(p => { const el = document.getElementById(pfx+'_'+keyOf(f,p,t)); return el && el.checked; }).length;
+  document.getElementById('sum_d_outer_교환').textContent = c('d',OUTER_PARTS,'외판','교환');
+  document.getElementById('sum_d_outer_판금').textContent = c('d',OUTER_PARTS,'외판','판금');
+  document.getElementById('sum_e_outer_교환').textContent = c('e',OUTER_PARTS,'외판','교환');
+  document.getElementById('sum_e_outer_판금').textContent = c('e',OUTER_PARTS,'외판','판금');
+  document.getElementById('sum_d_frame_교환').textContent = c('d',FRAME_L,'골격좌','교환') + c('d',FRAME_R,'골격우','교환');
+  document.getElementById('sum_d_frame_판금').textContent = c('d',FRAME_L,'골격좌','판금') + c('d',FRAME_R,'골격우','판금');
+  document.getElementById('sum_e_frame_교환').textContent = c('e',FRAME_L,'골격좌','교환') + c('e',FRAME_R,'골격우','교환');
+  document.getElementById('sum_e_frame_판금').textContent = c('e',FRAME_L,'골격좌','판금') + c('e',FRAME_R,'골격우','판금');
+}
+
+/* ================================================================
+   renderInput
+================================================================ */
+function renderInput() {
+  const d = evalData['헤이딜러'] || {};
+  const e = evalData['엔카'] || {};
+  document.getElementById('saveBtn').style.display = 'inline-block';
+  document.getElementById('pdfBtn').style.display  = 'none';
+
+  const partsRows = (parts, prefix) => parts.map(p => {
+    const k1=keyOf(prefix,p,'교환'), k2=keyOf(prefix,p,'판금');
+    return `<tr><td class="part">${p}</td>
+      <td class="td-d">${chk('d_'+k1,d[k1])}</td><td class="td-d">${chk('d_'+k2,d[k2])}</td>
+      <td class="td-e">${chk('e_'+k1,e[k1])}</td><td class="td-e">${chk('e_'+k2,e[k2])}</td></tr>`;
+  }).join('');
+
+  document.getElementById('appRoot').innerHTML = `<div class="content" id="mainContent">
+
+  <div class="section"><div class="section-title">평가내용 요약</div>
+  <table><thead>
+    <tr><th rowspan="2"></th><th colspan="2">외판</th><th colspan="2">골격</th><th colspan="7">상품화</th></tr>
+    <tr><th>교환</th><th>판금</th><th>교환</th><th>판금</th>
+        <th>외판</th><th>타이어</th><th>휠 기스</th><th>차 키 개수</th><th>경고등</th><th>누유</th><th>앞유리 파손</th></tr>
+  </thead><tbody>
+  <tr>
+    <td class="part" style="color:var(--blue);font-weight:700;">헤이딜러</td>
+    <td class="sum-cell" id="sum_d_outer_교환">0</td><td class="sum-cell" id="sum_d_outer_판금">0</td>
+    <td class="sum-cell" id="sum_d_frame_교환">0</td><td class="sum-cell" id="sum_d_frame_판금">0</td>
+    <td><input type="text" id="d_상품화_외판" value="${d['상품화_외판']||''}" style="width:45px;text-align:center;"></td>
+    <td><input type="text" id="d_타이어"     value="${d['타이어']||''}"      style="width:45px;text-align:center;"></td>
+    <td><input type="text" id="d_휠기스"     value="${d['휠기스']||''}"      style="width:45px;text-align:center;"></td>
+    <td><input type="text" id="d_차키"       value="${d['차키']||''}"        style="width:45px;text-align:center;"></td>
+    <td>${chk('d_경고등',d['경고등'])}</td><td>${chk('d_누유',d['누유'])}</td><td>${chk('d_앞유리파손',d['앞유리파손'])}</td>
+  </tr>
+  <tr>
+    <td class="part" style="color:var(--red);font-weight:700;">엔카닷컴</td>
+    <td class="sum-cell" id="sum_e_outer_교환">0</td><td class="sum-cell" id="sum_e_outer_판금">0</td>
+    <td class="sum-cell" id="sum_e_frame_교환">0</td><td class="sum-cell" id="sum_e_frame_판금">0</td>
+    <td><input type="text" id="e_상품화_외판" value="${e['상품화_외판']||''}" style="width:45px;text-align:center;"></td>
+    <td><input type="text" id="e_타이어"     value="${e['타이어']||''}"      style="width:45px;text-align:center;"></td>
+    <td><input type="text" id="e_휠기스"     value="${e['휠기스']||''}"      style="width:45px;text-align:center;"></td>
+    <td><input type="text" id="e_차키"       value="${e['차키']||''}"        style="width:45px;text-align:center;"></td>
+    <td>${chk('e_경고등',e['경고등'])}</td><td>${chk('e_누유',e['누유'])}</td><td>${chk('e_앞유리파손',e['앞유리파손'])}</td>
+  </tr>
+  </tbody></table></div>
+
+  <div class="section"><div class="section-title">헤이딜러 only / 엔카닷컴 only</div>
+  <div class="only-grid">
+    <div class="col-d"><div class="col-label col-label-d">헤이딜러 only</div>
+      <table><thead><tr>${DEALER_ONLY.map(k=>`<th class="th-d">${k}</th>`).join('')}</tr></thead>
+      <tbody><tr>${DEALER_ONLY.map(k=>`<td class="td-d">${chk('d_'+k,d[k])}</td>`).join('')}</tr></tbody></table></div>
+    <div class="col-e"><div class="col-label col-label-e">엔카닷컴 only</div>
+      <table><thead><tr>${ENCAR_ONLY.map(k=>`<th class="th-e">${k}</th>`).join('')}<th class="th-e">엔진/미션 누유</th></tr></thead>
+      <tbody><tr>${ENCAR_ONLY.map(k=>`<td class="td-e">${chk('e_'+k,e[k])}</td>`).join('')}
+      <td class="td-e"><input type="text" id="e_엔진미션누유" value="${e['엔진미션누유']||''}" style="width:100%;"></td>
+      </tr></tbody></table></div>
+  </div></div>
+
+  <div class="section"><div class="section-title">사고부위 — 외판</div>
+  <table style="table-layout:fixed;width:100%;"><colgroup><col style="width:210px;"><col style="width:70px;"><col style="width:70px;"><col style="width:70px;"><col style="width:70px;"></colgroup>
+  ${accHead}<tbody>${partsRows(OUTER_PARTS,'외판')}</tbody></table></div>
+
+  <div class="section"><div class="section-title">사고부위 — 골격 1</div>
+  <table style="table-layout:fixed;width:100%;"><colgroup><col style="width:210px;"><col style="width:70px;"><col style="width:70px;"><col style="width:70px;"><col style="width:70px;"></colgroup>
+  ${accHead}<tbody>${partsRows(FRAME_L,'골격좌')}</tbody></table></div>
+
+  <div class="section"><div class="section-title">사고부위 — 골격 2</div>
+  <table style="table-layout:fixed;width:100%;"><colgroup><col style="width:210px;"><col style="width:70px;"><col style="width:70px;"><col style="width:70px;"><col style="width:70px;"></colgroup>
+  ${accHead}<tbody>${partsRows(FRAME_R,'골격우')}</tbody></table></div>
+
+  <div class="section"><div class="section-title">평가사 코멘트</div>
+  <table><tbody>
+    <tr><td style="width:80px;font-weight:700;color:var(--blue);">헤이딜러</td>
+      <td><span class="tag tag-good">Good</span><br><textarea id="d_코멘트_Good">${d['코멘트_Good']||''}</textarea></td>
+      <td><span class="tag tag-bad">Bad</span><br><textarea id="d_코멘트_Bad">${d['코멘트_Bad']||''}</textarea></td></tr>
+    <tr><td style="font-weight:700;color:var(--red);">엔카닷컴</td>
+      <td><span class="tag tag-good">Good</span><br><textarea id="e_코멘트_Good">${e['코멘트_Good']||''}</textarea></td>
+      <td><span class="tag tag-bad">Bad</span><br><textarea id="e_코멘트_Bad">${e['코멘트_Bad']||''}</textarea></td></tr>
+  </tbody></table></div>
+
+  <div class="section"><div class="section-title">신차 가격 및 선택옵션 비교</div>
+  <div class="compare-grid">
+    <div class="col-d"><div class="col-label col-label-d">헤이딜러</div>
+      <div style="display:flex;align-items:center;gap:24px;margin-bottom:10px;">
+        <span style="font-size:13px;white-space:nowrap;font-weight:700;">신차 가격</span>
+        <input type="text" id="d_신차가" value="${toComma(d['신차가'])}" oninput="formatComma(this)" style="width:120px;border-radius:6px;">
+        <span style="font-size:13px;">만원</span>
+      </div>
+      <div style="font-size:13px;margin-bottom:6px;font-weight:700;">선택 옵션</div>
+      <textarea id="d_선택옵션" style="width:100%;height:100px;resize:vertical;border-radius:6px;">${d['선택옵션']||''}</textarea>
+    </div>
+    <div class="col-e"><div class="col-label col-label-e">엔카닷컴</div>
+      <div style="display:flex;align-items:center;gap:24px;margin-bottom:10px;">
+        <span style="font-size:13px;white-space:nowrap;font-weight:700;">신차 가격</span>
+        <input type="text" id="e_신차가" value="${toComma(e['신차가'])}" oninput="formatComma(this)" style="width:120px;border-radius:6px;">
+        <span style="font-size:13px;">만원</span>
+      </div>
+      <div style="font-size:13px;margin-bottom:6px;font-weight:700;">선택 옵션</div>
+      <textarea id="e_선택옵션" style="width:100%;height:100px;resize:vertical;border-radius:6px;">${e['선택옵션']||''}</textarea>
+    </div>
+  </div></div>
+
+  </div>`;
+
+  document.querySelectorAll('input[type=checkbox]').forEach(el => el.addEventListener('change', updateSummary));
+  updateSummary();
+}
+
+/* ================================================================
+   renderCompare
+================================================================ */
+function renderCompare() {
+  const d = evalData['헤이딜러'] || {};
+  const e = evalData['엔카'] || {};
+  document.getElementById('saveBtn').style.display = 'none';
+  document.getElementById('pdfBtn').style.display  = 'inline-block';
+
+  const dotA = (v,t) => !boolVal(v) ? '<span class="dot-n"></span>'
+    : t==='교환' ? '<span class="dot-exchange"></span>' : '<span class="dot-repair"></span>';
+  const dotC = v => boolVal(v) ? '<span class="dot-check">&#10003;</span>' : '<span class="dot-n"></span>';
+
+  const accSec = (title, parts, pfx) => `<div class="section"><div class="section-title">${title}</div>
+  <div class="compare-grid">
+    <div class="col-d"><div class="col-label col-label-d">헤이딜러</div>
+      <table style="table-layout:fixed;width:100%;"><colgroup><col style="width:210px;"><col style="width:70px;"><col style="width:70px;"></colgroup>
+      <thead><tr><th style="text-align:left;">부위</th><th>교환</th><th>판금</th></tr></thead><tbody>
+      ${parts.map(p=>`<tr><td class="part">${p}</td><td>${dotA(d[keyOf(pfx,p,'교환')],'교환')}</td><td>${dotA(d[keyOf(pfx,p,'판금')],'판금')}</td></tr>`).join('')}
+      </tbody></table></div>
+    <div class="col-e"><div class="col-label col-label-e">엔카닷컴</div>
+      <table style="table-layout:fixed;width:100%;"><colgroup><col style="width:210px;"><col style="width:70px;"><col style="width:70px;"></colgroup>
+      <thead><tr><th style="text-align:left;">부위</th><th>교환</th><th>판금</th></tr></thead><tbody>
+      ${parts.map(p=>`<tr><td class="part">${p}</td><td>${dotA(e[keyOf(pfx,p,'교환')],'교환')}</td><td>${dotA(e[keyOf(pfx,p,'판금')],'판금')}</td></tr>`).join('')}
+      </tbody></table></div>
+  </div></div>`;
+
+  document.getElementById('appRoot').innerHTML = `<div class="content" id="mainContent">
+
+  <div class="section"><div class="section-title">평가내용 비교 요약</div>
+  <table class="compare-summary" style="table-layout:fixed;width:100%;">
+    <colgroup><col style="width:70px;"><col style="width:45px;"><col style="width:45px;"><col style="width:45px;"><col style="width:45px;">
+    <col style="width:50px;"><col style="width:55px;"><col style="width:55px;"><col style="width:65px;">
+    <col style="width:55px;"><col style="width:45px;"><col style="width:65px;"></colgroup>
+    <thead>
+      <tr><th rowspan="2"></th><th colspan="2">외판</th><th colspan="2">골격</th><th colspan="7">상품화</th></tr>
+      <tr><th>교환</th><th>판금</th><th>교환</th><th>판금</th>
+          <th>외판</th><th>타이어</th><th>휠 기스</th><th>차 키 개수</th><th>경고등</th><th>누유</th><th>앞유리 파손</th></tr>
+    </thead><tbody>
+    <tr>
+      <td class="part" style="color:var(--blue);font-weight:700;">헤이딜러</td>
+      <td>${d['외판_교환수']||'—'}</td><td>${d['외판_판금수']||'—'}</td>
+      <td>${d['골격_교환수']||'—'}</td><td>${d['골격_판금수']||'—'}</td>
+      <td>${d['상품화_외판']||'—'}</td><td>${d['타이어']||'—'}</td>
+      <td>${d['휠기스']||'—'}</td><td>${d['차키']||'—'}</td>
+      <td>${dotC(d['경고등'])}</td><td>${dotC(d['누유'])}</td><td>${dotC(d['앞유리파손'])}</td>
+    </tr>
+    <tr>
+      <td class="part" style="color:var(--red);font-weight:700;">엔카닷컴</td>
+      <td>${e['외판_교환수']||'—'}</td><td>${e['외판_판금수']||'—'}</td>
+      <td>${e['골격_교환수']||'—'}</td><td>${e['골격_판금수']||'—'}</td>
+      <td>${e['상품화_외판']||'—'}</td><td>${e['타이어']||'—'}</td>
+      <td>${e['휠기스']||'—'}</td><td>${e['차키']||'—'}</td>
+      <td>${dotC(e['경고등'])}</td><td>${dotC(e['누유'])}</td><td>${dotC(e['앞유리파손'])}</td>
+    </tr>
+    </tbody></table></div>
+
+  <div class="section"><div class="section-title">헤이딜러 only / 엔카닷컴 only</div>
+  <div class="only-grid">
+    <div class="col-d"><div class="col-label col-label-d">헤이딜러 only</div>
+      <table><thead><tr>${DEALER_ONLY.map(k=>`<th class="th-d">${k}</th>`).join('')}</tr></thead>
+      <tbody><tr>${DEALER_ONLY.map(k=>`<td class="td-d">${dotC(d[k])}</td>`).join('')}</tr></tbody></table></div>
+    <div class="col-e"><div class="col-label col-label-e">엔카닷컴 only</div>
+      <table><thead><tr>${ENCAR_ONLY.map(k=>`<th class="th-e">${k}</th>`).join('')}<th class="th-e">엔진/미션 누유</th></tr></thead>
+      <tbody><tr>${ENCAR_ONLY.map(k=>`<td class="td-e">${dotC(e[k])}</td>`).join('')}
+      <td class="td-e" style="text-align:left;">${e['엔진미션누유']||'—'}</td></tr></tbody></table></div>
+  </div></div>
+
+  ${accSec('사고부위 — 외판', OUTER_PARTS, '외판')}
+  ${accSec('사고부위 — 골격 1', FRAME_L, '골격좌')}
+  ${accSec('사고부위 — 골격 2', FRAME_R, '골격우')}
+
+  <div class="section"><div class="section-title">평가사 코멘트</div>
+  <div class="compare-grid">
+    <div class="col-d"><div class="col-label col-label-d">헤이딜러</div>
+      <div style="margin-bottom:8px;"><span class="tag tag-good">Good</span><p style="font-size:13px;margin-top:4px;white-space:pre-wrap;">${d['코멘트_Good']||'—'}</p></div>
+      <div><span class="tag tag-bad">Bad</span><p style="font-size:13px;margin-top:4px;white-space:pre-wrap;">${d['코멘트_Bad']||'—'}</p></div></div>
+    <div class="col-e"><div class="col-label col-label-e">엔카닷컴</div>
+      <div style="margin-bottom:8px;"><span class="tag tag-good">Good</span><p style="font-size:13px;margin-top:4px;white-space:pre-wrap;">${e['코멘트_Good']||'—'}</p></div>
+      <div><span class="tag tag-bad">Bad</span><p style="font-size:13px;margin-top:4px;white-space:pre-wrap;">${e['코멘트_Bad']||'—'}</p></div></div>
+  </div></div>
+
+  <div class="section"><div class="section-title">신차 가격 및 선택옵션 비교</div>
+  <div class="compare-grid">
+    <div class="col-d"><div class="col-label col-label-d">헤이딜러</div>
+      <div style="display:flex;align-items:center;gap:24px;margin-bottom:10px;">
+        <span style="font-size:13px;white-space:nowrap;font-weight:700;">신차 가격</span>
+        <span style="font-size:13px;background:#fff;border:1px solid #ddd;border-radius:6px;padding:4px 10px;min-width:80px;">${toComma(d['신차가'])||'—'}</span>
+        <span style="font-size:13px;">${d['신차가']?'만원':''}</span>
+      </div>
+      <div style="font-size:13px;margin-bottom:6px;font-weight:700;">선택 옵션</div>
+      <p style="font-size:13px;white-space:pre-wrap;">${d['선택옵션']||'—'}</p></div>
+    <div class="col-e"><div class="col-label col-label-e">엔카닷컴</div>
+      <div style="display:flex;align-items:center;gap:24px;margin-bottom:10px;">
+        <span style="font-size:13px;white-space:nowrap;font-weight:700;">신차 가격</span>
+        <span style="font-size:13px;background:#fff;border:1px solid #ddd;border-radius:6px;padding:4px 10px;min-width:80px;">${toComma(e['신차가'])||'—'}</span>
+        <span style="font-size:13px;">${e['신차가']?'만원':''}</span>
+      </div>
+      <div style="font-size:13px;margin-bottom:6px;font-weight:700;">선택 옵션</div>
+      <p style="font-size:13px;white-space:pre-wrap;">${e['선택옵션']||'—'}</p></div>
+  </div></div>
+
+  </div>`;
+}
+
+/* ================================================================
+   collectForm / saveAll
+================================================================ */
+function collectForm(pfx) {
+  const data = {};
+  document.querySelectorAll(`[id^="${pfx}_"]`).forEach(el => {
+    if (el.disabled) return;
+    const k = el.id.substring(pfx.length + 1);
+    data[k] = el.type === 'checkbox' ? el.checked : el.value;
+  });
+  return data;
+}
+
+async function saveAll() {
+  const btn = document.getElementById('saveBtn');
+  btn.textContent = '저장 중…'; btn.disabled = true;
+  const dData = collectForm('d'), eData = collectForm('e');
+  dData['외판_교환수'] = parseInt(document.getElementById('sum_d_outer_교환').textContent)||0;
+  dData['외판_판금수'] = parseInt(document.getElementById('sum_d_outer_판금').textContent)||0;
+  dData['골격_교환수'] = parseInt(document.getElementById('sum_d_frame_교환').textContent)||0;
+  dData['골격_판금수'] = parseInt(document.getElementById('sum_d_frame_판금').textContent)||0;
+  eData['외판_교환수'] = parseInt(document.getElementById('sum_e_outer_교환').textContent)||0;
+  eData['외판_판금수'] = parseInt(document.getElementById('sum_e_outer_판금').textContent)||0;
+  eData['골격_교환수'] = parseInt(document.getElementById('sum_e_frame_교환').textContent)||0;
+  eData['골격_판금수'] = parseInt(document.getElementById('sum_e_frame_판금').textContent)||0;
+  try {
+    await Promise.all([
+      callFlow(FLOW.SAVE_EVAL, { caseId: currentCase, evaluator: '헤이딜러', data: dData }),
+      callFlow(FLOW.SAVE_EVAL, { caseId: currentCase, evaluator: '엔카',     data: eData }),
+    ]);
+    evalData = await callFlow(FLOW.GET_EVAL, { caseId: currentCase }) || {};
+    showToast();
+  } catch(e) { alert('저장 실패: ' + e.message); }
+  btn.textContent = '저장'; btn.disabled = false;
+}
+
+function showToast() {
+  const t = document.getElementById('toast');
+  t.style.display = 'block';
+  setTimeout(() => { t.style.display = 'none'; }, 2500);
+}
+
+/* ================================================================
+   PDF 내보내기
+================================================================ */
+function buildPdfHTML(body) {
+  const info = caseInfo[currentCase] || {};
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif;font-size:11px;color:#222;background:#fff;width:794px;padding:28px;}
+  .section{background:#fff;border-radius:6px;border:1px solid #e0e0e0;padding:10px;margin-bottom:8px;}
+  .section-title{font-size:11px;font-weight:700;color:#333;margin-bottom:8px;padding-bottom:4px;border-bottom:1px solid #eee;}
+  table{width:100%;border-collapse:collapse;font-size:11px;}
+  th{background:#f0f0f0;padding:4px 6px;border:1px solid #ddd;text-align:center;font-weight:500;}
+  td{padding:4px 6px;border:1px solid #ddd;text-align:center;}
+  td.part{text-align:left;background:#fafafa;font-size:11px;white-space:nowrap;width:160px;}
+  .th-d{background:#deeeff;color:#185FA5;}.th-e{background:#ffe8de;color:#993C1D;}
+  .th-group-d{background:#c5e0f5;color:#185FA5;font-weight:700;}.th-group-e{background:#ffd4c0;color:#993C1D;font-weight:700;}
+  .td-d{background:#f5faff;}.td-e{background:#fff8f5;}
+  .compare-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .only-grid{display:grid;grid-template-columns:1fr 3fr;gap:8px;}
+  .col-d{background:#f5faff;border:1px solid #B5D4F4;border-radius:6px;padding:8px;}
+  .col-e{background:#fff8f5;border:1px solid #F5C4B3;border-radius:6px;padding:8px;}
+  .col-label{font-size:11px;font-weight:700;margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid #ddd;}
+  .col-label-d{color:#185FA5;}.col-label-e{color:#993C1D;}
+  .dot-exchange{display:inline-block;width:10px;height:10px;border-radius:50%;background:#E24B4A;}
+  .dot-repair{display:inline-block;width:10px;height:10px;border-radius:50%;background:#5BB8F5;}
+  .dot-n{display:inline-block;width:10px;height:10px;border-radius:50%;background:#e0e0e0;}
+  .dot-check{display:inline-block;width:16px;height:16px;border-radius:4px;background:#2ECC71;text-align:center;line-height:16px;font-size:11px;color:#fff;font-weight:700;}
+  .tag{display:inline-block;font-size:9px;padding:1px 5px;border-radius:3px;margin-bottom:3px;}
+  .tag-good{background:#d4edda;color:#155724;}.tag-bad{background:#f8d7da;color:#721c24;}
+  .compare-summary td{font-weight:700;}.sum-cell{font-weight:700;color:#333;background:#f9f9f9;}
+  </style></head><body>
+  <div style="font-size:13px;font-weight:700;color:#333;margin-bottom:10px;padding-bottom:8px;border-bottom:2px solid #222;">
+    ${currentCase} · ${info.plate||''} · ${info.owner||''}</div>
+  ${body}</body></html>`;
+}
+
+async function exportPDF() {
+  const btn = document.getElementById('pdfBtn');
+  btn.textContent = '생성 중…'; btn.disabled = true;
+  const d = evalData['헤이딜러'] || {}, e = evalData['엔카'] || {};
+  const dA = (v,t) => !boolVal(v) ? '<span class="dot-n"></span>'
+    : t==='교환' ? '<span class="dot-exchange"></span>' : '<span class="dot-repair"></span>';
+  const dC = v => boolVal(v) ? '<span class="dot-check">✓</span>' : '<span class="dot-n"></span>';
+
+  const aS = (title,parts,pfx) => `<div class="section"><div class="section-title">${title}</div>
+  <div class="compare-grid">
+    <div class="col-d"><div class="col-label col-label-d">헤이딜러</div>
+      <table><thead><tr><th style="text-align:left;">부위</th><th>교환</th><th>판금</th></tr></thead><tbody>
+      ${parts.map(p=>`<tr><td class="part">${p}</td><td>${dA(d[keyOf(pfx,p,'교환')],'교환')}</td><td>${dA(d[keyOf(pfx,p,'판금')],'판금')}</td></tr>`).join('')}
+      </tbody></table></div>
+    <div class="col-e"><div class="col-label col-label-e">엔카닷컴</div>
+      <table><thead><tr><th style="text-align:left;">부위</th><th>교환</th><th>판금</th></tr></thead><tbody>
+      ${parts.map(p=>`<tr><td class="part">${p}</td><td>${dA(e[keyOf(pfx,p,'교환')],'교환')}</td><td>${dA(e[keyOf(pfx,p,'판금')],'판금')}</td></tr>`).join('')}
+      </tbody></table></div>
+  </div></div>`;
+
+  const p1 = `
+  <div class="section"><div class="section-title">평가내용 비교 요약</div>
+    <table class="compare-summary" style="table-layout:fixed;width:100%;"><colgroup>
+      <col style="width:70px;"><col style="width:40px;"><col style="width:40px;"><col style="width:40px;"><col style="width:40px;">
+      <col style="width:45px;"><col style="width:50px;"><col style="width:50px;"><col style="width:60px;">
+      <col style="width:50px;"><col style="width:40px;"><col style="width:60px;"></colgroup>
+    <thead><tr><th rowspan="2"></th><th colspan="2">외판</th><th colspan="2">골격</th><th colspan="7">상품화</th></tr>
+    <tr><th>교환</th><th>판금</th><th>교환</th><th>판금</th><th>외판</th><th>타이어</th><th>휠 기스</th><th>차 키</th><th>경고등</th><th>누유</th><th>앞유리</th></tr></thead>
+    <tbody>
+    <tr><td class="part" style="color:#185FA5;font-weight:700;">헤이딜러</td>
+      <td>${d['외판_교환수']||'—'}</td><td>${d['외판_판금수']||'—'}</td><td>${d['골격_교환수']||'—'}</td><td>${d['골격_판금수']||'—'}</td>
+      <td>${d['상품화_외판']||'—'}</td><td>${d['타이어']||'—'}</td><td>${d['휠기스']||'—'}</td><td>${d['차키']||'—'}</td>
+      <td>${dC(d['경고등'])}</td><td>${dC(d['누유'])}</td><td>${dC(d['앞유리파손'])}</td></tr>
+    <tr><td class="part" style="color:#993C1D;font-weight:700;">엔카닷컴</td>
+      <td>${e['외판_교환수']||'—'}</td><td>${e['외판_판금수']||'—'}</td><td>${e['골격_교환수']||'—'}</td><td>${e['골격_판금수']||'—'}</td>
+      <td>${e['상품화_외판']||'—'}</td><td>${e['타이어']||'—'}</td><td>${e['휠기스']||'—'}</td><td>${e['차키']||'—'}</td>
+      <td>${dC(e['경고등'])}</td><td>${dC(e['누유'])}</td><td>${dC(e['앞유리파손'])}</td></tr>
+    </tbody></table></div>
+  <div class="section"><div class="section-title">헤이딜러 only / 엔카닷컴 only</div>
+    <div class="only-grid">
+      <div class="col-d"><div class="col-label col-label-d">헤이딜러 only</div>
+        <table><thead><tr>${DEALER_ONLY.map(k=>`<th class="th-d">${k}</th>`).join('')}</tr></thead>
+        <tbody><tr>${DEALER_ONLY.map(k=>`<td class="td-d">${dC(d[k])}</td>`).join('')}</tr></tbody></table></div>
+      <div class="col-e"><div class="col-label col-label-e">엔카닷컴 only</div>
+        <table><thead><tr>${ENCAR_ONLY.map(k=>`<th class="th-e">${k}</th>`).join('')}<th class="th-e">엔진/미션 누유</th></tr></thead>
+        <tbody><tr>${ENCAR_ONLY.map(k=>`<td class="td-e">${dC(e[k])}</td>`).join('')}
+        <td class="td-e" style="text-align:left;">${e['엔진미션누유']||'—'}</td></tr></tbody></table></div>
+    </div></div>
+  ${aS('사고부위 — 외판',OUTER_PARTS,'외판')}`;
+
+  const p2 = aS('사고부위 — 골격 1',FRAME_L,'골격좌') + aS('사고부위 — 골격 2',FRAME_R,'골격우');
+
+  const p3 = `
+  <div class="section"><div class="section-title">평가사 코멘트</div>
+    <div class="compare-grid">
+      <div class="col-d"><div class="col-label col-label-d">헤이딜러</div>
+        <div style="margin-bottom:6px;"><span class="tag tag-good">Good</span><p style="font-size:11px;margin-top:3px;white-space:pre-wrap;">${d['코멘트_Good']||'—'}</p></div>
+        <div><span class="tag tag-bad">Bad</span><p style="font-size:11px;margin-top:3px;white-space:pre-wrap;">${d['코멘트_Bad']||'—'}</p></div></div>
+      <div class="col-e"><div class="col-label col-label-e">엔카닷컴</div>
+        <div style="margin-bottom:6px;"><span class="tag tag-good">Good</span><p style="font-size:11px;margin-top:3px;white-space:pre-wrap;">${e['코멘트_Good']||'—'}</p></div>
+        <div><span class="tag tag-bad">Bad</span><p style="font-size:11px;margin-top:3px;white-space:pre-wrap;">${e['코멘트_Bad']||'—'}</p></div></div>
+    </div></div>
+  <div class="section"><div class="section-title">신차 가격 및 선택옵션 비교</div>
+    <div class="compare-grid">
+      <div class="col-d"><div class="col-label col-label-d">헤이딜러</div>
+        <div style="display:flex;align-items:center;gap:16px;margin-bottom:8px;">
+          <span style="font-size:11px;font-weight:700;">신차 가격</span>
+          <span style="font-size:11px;background:#fff;border:1px solid #ddd;border-radius:4px;padding:3px 8px;">${toComma(d['신차가'])||'—'}</span>
+          <span style="font-size:11px;">${d['신차가']?'만원':''}</span></div>
+        <div style="font-size:11px;font-weight:700;margin-bottom:4px;">선택 옵션</div>
+        <p style="font-size:11px;white-space:pre-wrap;">${d['선택옵션']||'—'}</p></div>
+      <div class="col-e"><div class="col-label col-label-e">엔카닷컴</div>
+        <div style="display:flex;align-items:center;gap:16px;margin-bottom:8px;">
+          <span style="font-size:11px;font-weight:700;">신차 가격</span>
+          <span style="font-size:11px;background:#fff;border:1px solid #ddd;border-radius:4px;padding:3px 8px;">${toComma(e['신차가'])||'—'}</span>
+          <span style="font-size:11px;">${e['신차가']?'만원':''}</span></div>
+        <div style="font-size:11px;font-weight:700;margin-bottom:4px;">선택 옵션</div>
+        <p style="font-size:11px;white-space:pre-wrap;">${e['선택옵션']||'—'}</p></div>
+    </div></div>`;
+
+  const cap = html => new Promise(res => {
+    const iframe = document.createElement('iframe');
+    iframe.style.cssText = 'position:fixed;left:-9999px;top:0;width:794px;height:1123px;border:none;';
+    document.body.appendChild(iframe);
+    iframe.onload = async () => {
+      await new Promise(r => setTimeout(r, 800));
+      const c = await html2canvas(iframe.contentDocument.body, { scale:2, useCORS:true, width:794, windowWidth:794 });
+      document.body.removeChild(iframe); res(c);
+    };
+    iframe.srcdoc = html;
+  });
+
+  try {
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ orientation:'portrait', unit:'mm', format:'a4' });
+    const c1 = await cap(buildPdfHTML(p1)); pdf.addImage(c1.toDataURL('image/jpeg',0.95),'JPEG',0,0,210,297);
+    pdf.addPage(); const c2 = await cap(buildPdfHTML(p2)); pdf.addImage(c2.toDataURL('image/jpeg',0.95),'JPEG',0,0,210,297);
+    pdf.addPage(); const c3 = await cap(buildPdfHTML(p3)); pdf.addImage(c3.toDataURL('image/jpeg',0.95),'JPEG',0,0,210,297);
+    const info = caseInfo[currentCase] || {};
+    pdf.save(`진단 내용 비교_${currentCase}_${info.plate||''}.pdf`);
+  } catch(err) { alert('PDF 생성 오류: ' + err.message); }
+  btn.textContent = 'PDF 파일로 저장'; btn.disabled = false;
+}
+</script>
+</body>
+</html>
